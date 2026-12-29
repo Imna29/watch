@@ -69,21 +69,33 @@ export interface HistoryPort {
   record(viewer: Viewer, entry: HistoryEntry): void | Promise<void>;
 }
 
+/** A Watch Party that both Viewers have joined. Times are the server's, in milliseconds since the epoch. */
+export interface JoinedParty {
+  id: string;
+  title: TitleRef;
+  startedAt: number;
+  /** Null while it goes on. */
+  endedAt: number | null;
+}
+
 /**
- * Tells the other Viewer that `starter` waits for them in a Watch Party, as
- * they may not have the site open. The server's asks Relationship to notify
- * them (`server/relationship/invites.ts`); a fake in tests. It must never
- * hold up or break the Watch Party either: a rejection is only logged.
+ * Tells what becomes of a Watch Party outside the site. The server's tells
+ * Relationship, the Viewers' other app (`server/relationship/news.ts`); a
+ * fake in tests. It must never hold up or break the Watch Party either: a
+ * rejection is only logged.
  */
-export interface InvitePort {
-  send(starter: Viewer, title: TitleRef): void | Promise<void>;
+export interface NewsPort {
+  /** `starter` waits for the other Viewer, who may not have the site open. */
+  invited(starter: Viewer, title: TitleRef): void | Promise<void>;
+  /** Both Viewers are in `party`, or it is over. */
+  joined(party: JoinedParty): void | Promise<void>;
 }
 
 export interface WatchPartyOptions {
   /** The Syncable Sources a Watch Party uses, best first; by default, every one with an adapter. */
   sources?: readonly SourceId[];
   history: HistoryPort;
-  invites: InvitePort;
+  news: NewsPort;
 }
 
 const startSchema = z
@@ -127,7 +139,7 @@ async function logFailure(message: string, work: () => void | Promise<void>) {
   }
 }
 
-export function watchParty({ sources = WATCH_PARTY_SOURCES, history, invites }: WatchPartyOptions): FeatureFactory {
+export function watchParty({ sources = WATCH_PARTY_SOURCES, history, news }: WatchPartyOptions): FeatureFactory {
   if (sources.length === 0) throw new Error("A Watch Party needs at least one Syncable Source.");
 
   /** Both Viewers now watch the Watch Party's Title: record it for each. */
@@ -139,8 +151,15 @@ export function watchParty({ sources = WATCH_PARTY_SOURCES, history, invites }: 
     }
   }
 
+  /** Both Viewers are in the Watch Party since `startedAt`, and until `endedAt` once it is over. */
+  function tellOfJoined({ id, title }: WatchPartyState, startedAt: number, endedAt: number | null) {
+    void logFailure(`Failed to tell of Watch Party ${id}`, () => news.joined({ id, title, startedAt, endedAt }));
+  }
+
   return (context) => {
     let party: WatchPartyState | null = null;
+    /** When the other Viewer joined the current Watch Party; null while it waits for them. */
+    let joinedAt: number | null = null;
     /** The devices whose player has the current Watch Party's Title loaded. */
     let readyDevices = new Set<DeviceId>();
     /**
@@ -165,6 +184,8 @@ export function watchParty({ sources = WATCH_PARTY_SOURCES, history, invites }: 
     function end(reason: WatchPartyEndReason, by: Viewer) {
       if (!party) return;
       publish({ ...party, phase: { name: "ended", reason, by }, lastChangeBy: by });
+      if (joinedAt !== null) tellOfJoined(party, joinedAt, context.now());
+      joinedAt = null;
       party = null;
       readyDevices = new Set();
     }
@@ -321,7 +342,7 @@ export function watchParty({ sources = WATCH_PARTY_SOURCES, history, invites }: 
               activeDevices,
             });
             void logFailure(`Failed to send ${from.viewer}'s Watch Party invite`, () =>
-              invites.send(from.viewer, title),
+              news.invited(from.viewer, title),
             );
           },
         },
@@ -337,6 +358,8 @@ export function watchParty({ sources = WATCH_PARTY_SOURCES, history, invites }: 
               activeDevices: { ...party.activeDevices, [from.viewer]: makeActive(from) },
             });
             recordForBoth(party);
+            joinedAt = context.now();
+            tellOfJoined(party, joinedAt, null);
             startCountdownWhenReady();
           },
         },

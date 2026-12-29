@@ -60,18 +60,18 @@ describe.each(syncableSourcesUnderTest())("a Watch Party on %s", (source) => {
 
       giorgi.watchParty.start(DUNE, null);
       h.advance(SECOND);
-      expect(h.invites.sent).toEqual([{ starter: "giorgi", title: DUNE }]);
+      expect(h.news.invites).toEqual([{ starter: "giorgi", title: DUNE }]);
 
       mariam.watchParty.join();
       h.advance(15 * SECOND);
-      expect(h.invites.sent).toHaveLength(1);
+      expect(h.news.invites).toHaveLength(1);
     });
 
     it("still shows on the site when it cannot be sent to the phone", async () => {
       const logged = vi.spyOn(console, "error").mockImplementation(() => {});
       onTestFinished(() => logged.mockRestore());
       const h = setUp();
-      h.invites.fail();
+      h.news.fail();
       const giorgi = h.device("giorgi");
       const mariam = h.device("mariam");
       h.advance(SECOND);
@@ -461,6 +461,60 @@ describe.each(syncableSourcesUnderTest())("a Watch Party on %s", (source) => {
       h.advance(25 * SECOND);
       expect(giorgi.partySync?.view.player).toBe("failed");
       expect(giorgi.player?.ready).toBe(false);
+    });
+  });
+
+  describe("what Relationship is told", () => {
+    it("is when both are in, and again once it is over", () => {
+      const h = setUp();
+      const giorgi = h.device("giorgi");
+      const mariam = h.device("mariam");
+      h.advance(SECOND);
+      giorgi.watchParty.start(DUNE, null);
+      h.advance(5 * SECOND);
+      expect(h.news.parties).toEqual([]);
+
+      mariam.watchParty.join();
+      h.advance(60 * SECOND);
+      expect(h.news.parties).toEqual([
+        { id: expect.any(String), title: DUNE, startedAt: expect.any(Number), endedAt: null },
+      ]);
+
+      giorgi.watchParty.cancel();
+      h.advance(SECOND);
+      const [joined, over] = h.news.parties;
+      expect(h.news.parties).toHaveLength(2);
+      expect(over).toEqual({ ...joined, endedAt: joined!.startedAt + 60 * SECOND });
+    });
+
+    it("is one Watch Party for all the episodes watched in it", () => {
+      const h = setUp();
+      const giorgi = h.device("giorgi");
+      const mariam = h.device("mariam");
+      h.advance(SECOND);
+      giorgi.watchParty.start(SEVERANCE, { season: 1, episode: 1 });
+      h.advance(SECOND);
+      mariam.watchParty.join();
+      h.advance(15 * SECOND);
+
+      giorgi.watchParty.changeEpisode({ season: 1, episode: 2 });
+      h.advance(15 * SECOND);
+
+      expect(h.news.parties).toHaveLength(1);
+    });
+
+    it("is nothing of a Watch Party that nobody joined", () => {
+      const h = setUp();
+      const giorgi = h.device("giorgi");
+      h.device("mariam");
+      h.advance(SECOND);
+      giorgi.watchParty.start(DUNE, null);
+      h.advance(5 * SECOND);
+
+      giorgi.watchParty.cancel();
+      h.advance(SECOND);
+
+      expect(h.news.parties).toEqual([]);
     });
   });
 

@@ -195,10 +195,11 @@ moving the Call, takeover) it sends `watchParty:stopTabShare`, and once the
 Tab Share is over (either Viewer stopped it, another episode, the Watch Party
 ended) it releases the tab. Echo: see `realtime/call/tabCapture.ts`.
 The coordinator records History through the `HistoryPort` that
-`server/routes/realtime.ts` passes in, and has the other Viewer's phone told
-of an invite through the `InvitePort`: `server/relationship/invites.ts` asks
-Relationship, the Viewers' other app, which can notify them
-(`RELATIONSHIP_API_URL`, `RELATIONSHIP_SECRET`). Seam 1 runs every Watch Party scenario
+`server/routes/realtime.ts` passes in, and tells Relationship, the
+Viewers' other app, of an invite, of both Viewers joining and of the end
+through the `NewsPort` (`server/relationship/news.ts`,
+`RELATIONSHIP_API_URL`, `RELATIONSHIP_SECRET`). A server that stops in the
+middle of a Watch Party never tells of its end. Seam 1 runs every Watch Party scenario
 once per Syncable Source with an adapter: a new one needs a fake player that
 speaks its format in `tests/realtime/harness/fakeSourcePlayers.ts`.
 
