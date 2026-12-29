@@ -69,10 +69,21 @@ export interface HistoryPort {
   record(viewer: Viewer, entry: HistoryEntry): void | Promise<void>;
 }
 
+/**
+ * Tells the other Viewer that `starter` waits for them in a Watch Party, as
+ * they may not have the site open. The server's asks Relationship to notify
+ * them (`server/relationship/invites.ts`); a fake in tests. It must never
+ * hold up or break the Watch Party either: a rejection is only logged.
+ */
+export interface InvitePort {
+  send(starter: Viewer, title: TitleRef): void | Promise<void>;
+}
+
 export interface WatchPartyOptions {
   /** The Syncable Sources a Watch Party uses, best first; by default, every one with an adapter. */
   sources?: readonly SourceId[];
   history: HistoryPort;
+  invites: InvitePort;
 }
 
 const startSchema = z
@@ -107,18 +118,24 @@ const FROM_ANY_DEVICE: ReadonlySet<DeviceMessageType> = new Set([
   "watchParty:cancel",
 ]);
 
-export function watchParty({ sources = WATCH_PARTY_SOURCES, history }: WatchPartyOptions): FeatureFactory {
+/** Runs a port's work, whose failure, thrown or rejected, is only logged. */
+async function logFailure(message: string, work: () => void | Promise<void>) {
+  try {
+    await work();
+  } catch (error) {
+    console.error(message, error);
+  }
+}
+
+export function watchParty({ sources = WATCH_PARTY_SOURCES, history, invites }: WatchPartyOptions): FeatureFactory {
   if (sources.length === 0) throw new Error("A Watch Party needs at least one Syncable Source.");
 
   /** Both Viewers now watch the Watch Party's Title: record it for each. */
   function recordForBoth({ title, episode }: WatchPartyState) {
     for (const viewer of VIEWERS) {
-      const failed = (error: unknown) => console.error(`Failed to record ${viewer}'s Watch Party History`, error);
-      try {
-        Promise.resolve(history.record(viewer, { title, episode })).catch(failed);
-      } catch (error) {
-        failed(error);
-      }
+      void logFailure(`Failed to record ${viewer}'s Watch Party History`, () =>
+        history.record(viewer, { title, episode }),
+      );
     }
   }
 
@@ -303,6 +320,9 @@ export function watchParty({ sources = WATCH_PARTY_SOURCES, history }: WatchPart
               lastChange: null,
               activeDevices,
             });
+            void logFailure(`Failed to send ${from.viewer}'s Watch Party invite`, () =>
+              invites.send(from.viewer, title),
+            );
           },
         },
 

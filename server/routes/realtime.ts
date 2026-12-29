@@ -19,7 +19,7 @@ interface Connection {
 
 const coordinator = createRealtimeCoordinator({
   now: Date.now,
-  watchParty: { history: watchPartyHistory },
+  watchParty: { history: watchPartyHistory, invites: useRelationshipInvites() },
 });
 const connections = new Map<string, Connection>();
 

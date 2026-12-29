@@ -54,6 +54,8 @@ services:
       # Where browsers reach coturn: this stack's own host, unless .env says otherwise.
       TURN_HOST: ${TURN_HOST:-${DOMAIN}:${TURN_PORT:-3478}}
       TURN_SECRET: ${TURN_SECRET:?Set TURN_SECRET in .env}
+      RELATIONSHIP_API_URL: ${RELATIONSHIP_API_URL:-}
+      RELATIONSHIP_SECRET: ${RELATIONSHIP_SECRET:-}
     # No published port: only Caddy reaches the app. The sign-in throttle trusts
     # X-Forwarded-For, which only Caddy may set.
     expose:

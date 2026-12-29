@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { WatchPlaylistItemType } from "../../models/apiModels/watch/Playlist";
 import { createHarness, SECOND, syncableSourcesUnderTest, type Harness, type TestDevice } from "./harness";
 
@@ -50,6 +50,37 @@ describe.each(syncableSourcesUnderTest())("a Watch Party on %s", (source) => {
         expect(mariam.watchParty.invite).toMatchObject({ starter: "giorgi", title: DUNE, episode: null });
       }
       expect(giorgi.watchParty.invite).toBeNull();
+    });
+
+    it("is sent to the other Viewer's phone once, as the Watch Party starts", () => {
+      const h = setUp();
+      const giorgi = h.device("giorgi");
+      const mariam = h.device("mariam");
+      h.advance(SECOND);
+
+      giorgi.watchParty.start(DUNE, null);
+      h.advance(SECOND);
+      expect(h.invites.sent).toEqual([{ starter: "giorgi", title: DUNE }]);
+
+      mariam.watchParty.join();
+      h.advance(15 * SECOND);
+      expect(h.invites.sent).toHaveLength(1);
+    });
+
+    it("still shows on the site when it cannot be sent to the phone", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      onTestFinished(() => logged.mockRestore());
+      const h = setUp();
+      h.invites.fail();
+      const giorgi = h.device("giorgi");
+      const mariam = h.device("mariam");
+      h.advance(SECOND);
+
+      giorgi.watchParty.start(DUNE, null);
+      await h.advanceAsync(SECOND);
+
+      expect(mariam.watchParty.invite).toMatchObject({ starter: "giorgi", title: DUNE });
+      expect(logged).toHaveBeenCalledWith("Failed to send giorgi's Watch Party invite", expect.any(Error));
     });
 
     it("waits for a Viewer who opens the site later", () => {

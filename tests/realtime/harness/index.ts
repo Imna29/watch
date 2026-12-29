@@ -49,6 +49,7 @@ import { createPartySync, type PartySync } from "../../../realtime/watchParty/pa
 import { canSetRate, WATCH_PARTY_SOURCES, type AdaptedSourceId } from "../../../realtime/watchParty/sources";
 import { createFakeClock } from "./fakeClock";
 import { createFakeHistory } from "./fakeHistory";
+import { createFakeInvites } from "./fakeInvites";
 import { createFakeMediaWorld, type FakeCallPlatform } from "./fakeMedia";
 import { createFakeServer, type DeviceTraffic, type Link } from "./fakeNetwork";
 import {
@@ -147,8 +148,9 @@ export function createHarness({ syncableSource = "cinesrc", fallbackSources = []
     },
   };
   const history = createFakeHistory();
+  const invites = createFakeInvites();
   const server = createFakeServer(clock, {
-    watchParty: { sources: [syncableSource, ...fallbackSources], history },
+    watchParty: { sources: [syncableSource, ...fallbackSources], history, invites },
   });
   const mediaWorld = createFakeMediaWorld();
   const counts: Partial<Record<Viewer, number>> = {};
@@ -159,6 +161,8 @@ export function createHarness({ syncableSource = "cinesrc", fallbackSources = []
     server,
     /** What the server recorded in the Viewers' History and episode progress. */
     history,
+    /** What the server asked Relationship to notify the other Viewer of. */
+    invites,
 
     /** Moves time forward; every device and the server act on the way. */
     advance(ms: number) {
